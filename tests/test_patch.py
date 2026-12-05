@@ -53,6 +53,31 @@ class PatchTests(unittest.TestCase):
         self.assertIn("client:HYB(t,e,Ss({host:t.host", js)
         self.assertIn("function HYB(", js)
         self.assertIn("grant:(t.gatewayUrl&&t.host&&!t.member)?void 0:t.grant", js)
+        # 0.0.850 helper pair: rewrite the gateway URL and take the signed ticket.
+        self.assertIn("gu=Ar(t.gatewayUrl,e.onGatewayUrl)", js)
+        self.assertIn("Vt(o?gu.url:t.gatewayUrl", js)
+        self.assertIn("gu.take(await o(s))", js)
+
+    def test_hybrid_transport_without_gateway_url_helper(self):
+        # Older bundles connect straight to gatewayUrl; keep that shape working.
+        from helpers import FILES
+        files = dict(FILES)
+        files["dist/renderer/assets/strategy.js"] = (
+            b'function xs(t,e){if(t?.mode==="remote"&&t.gatewayUrl&&t.nodeId&&(t.grant||e.gatewayTicket)){'
+            b'const s=t.nodeId,i=t.grant??"",o=e.gatewayTicket;return{kind:"socket",'
+            b'client:Dt(t.gatewayUrl,{WebSocketImpl:e.WebSocketImpl,preamble:o?async()=>[{type:"gatewayAuth",'
+            b'token:await o(s),nodeId:s,wake:1,idleSleep:1,rebind:1}]:[{type:"gatewayAuth",token:i,nodeId:s,'
+            b'wake:1,idleSleep:1,rebind:1}],managed:!0})}}const n=t?.mode==="remote"&&'
+            b'(t.rendezvous&&t.nodeId||t.host||(t.hosts?.length??0)>0);if(t?.mode==="remote"&&n)try{'
+            b'return{kind:"mirachannel",client:Ss({host:t.host,hosts:t.hosts,rendezvous:t.rendezvous,'
+            b'nodeId:t.nodeId,token:t.token,grant:t.grant,e2e:t.e2e,createV1:ss})}}catch(s){}'
+            b'return{kind:"socket",client:Dt(r,{WebSocketImpl:e.WebSocketImpl})}}export{xs as c};'
+        )
+        a = make_tree(files)
+        patch.patch_hybrid_transport(a)
+        js = a.get("/dist/renderer/assets/strategy.js").decode()
+        self.assertIn("const g=Dt(t.gatewayUrl,{WebSocketImpl:e.WebSocketImpl", js)
+        self.assertNotIn("gu=", js)
 
     def test_collab_gate(self):
         changed = patch.patch_collab_gate(self.a)

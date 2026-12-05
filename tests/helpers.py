@@ -18,18 +18,21 @@ FILES = {
         b'rendezvous:e.rendezvous||void 0,nodeId:e.nodeId||void 0,e2e:e.e2e||void 0,'
         b'grant:e.grant||void 0,gatewayUrl:e.gatewayUrl||void 0,...N(e)}}'
     ),
+    # Mirasim 0.0.850: the gateway URL goes through a rewrite helper that also
+    # takes the signed ticket, so the dispatcher reads `Ar(...)` + `l.take(...)`.
     "dist/renderer/assets/strategy.js": (
         b'function xs(t,e){if(t?.mode==="remote"&&t.gatewayUrl&&t.nodeId&&(t.grant||e.gatewayTicket)){'
-        b'const s=t.nodeId,i=t.grant??"",o=e.gatewayTicket;return{kind:"socket",'
-        b'client:Dt(t.gatewayUrl,{WebSocketImpl:e.WebSocketImpl,preamble:o?async()=>[{type:"gatewayAuth",'
-        b'token:await o(s),nodeId:s,wake:1,idleSleep:1,rebind:1}]:[{type:"gatewayAuth",token:i,nodeId:s,'
-        b'wake:1,idleSleep:1,rebind:1}],managed:!0})}}const n=t?.mode==="remote"&&'
+        b'const s=t.nodeId,i=t.grant??"",o=e.gatewayTicket,l=Ar(t.gatewayUrl,e.onGatewayUrl);'
+        b'return{kind:"socket",client:Vt(o?l.url:t.gatewayUrl,{WebSocketImpl:e.WebSocketImpl,preamble:'
+        b'o?async()=>[{type:"gatewayAuth",token:l.take(await o(s)),nodeId:s,wake:1,idleSleep:1,rebind:1}]'
+        b':[{type:"gatewayAuth",token:i,nodeId:s,wake:1,idleSleep:1,rebind:1}],managed:!0})}}'
+        b'const n=t?.mode==="remote"&&'
         b'(t.rendezvous&&t.nodeId||t.host||(t.hosts?.length??0)>0);if(t?.mode==="remote"&&n)try{'
         b'return{kind:"mirachannel",client:Ss({host:t.host,hosts:t.hosts,rendezvous:t.rendezvous,'
         b'nodeId:t.nodeId,token:t.token,grant:t.grant,e2e:t.e2e,...t.installId?{installId:t.installId}:{},'
         b'WebSocketImpl:e.WebSocketImpl,RTCPeerConnectionImpl:e.RTCPeerConnectionImpl,createV1:ss})}}'
         b'catch(s){return{kind:"unavailable",client:null}}return{kind:"socket",'
-        b'client:Dt(r,{WebSocketImpl:e.WebSocketImpl})}}export{xs as c};'
+        b'client:Vt(r,{WebSocketImpl:e.WebSocketImpl})}}export{xs as c};'
     ),
     "dist/renderer/assets/presence.js": (
         b'function V(e){e.onFrame(A=>{if(A.type==="state"){const j=A.state.collab===!0;'

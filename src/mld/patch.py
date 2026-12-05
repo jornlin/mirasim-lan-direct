@@ -28,7 +28,7 @@ from typing import Iterable, List, Sequence
 from .asar import Asar
 
 MARK_PREFIX = "mirasim-lan-direct:"
-PATCH_REVISION = 18   # bump when the set of rewrite points changes
+PATCH_REVISION = 19   # bump when the set of rewrite points changes
 LEGACY_MARKERS = ("mirasim-lan-patch:", "mirasim-lan-patch")
 
 # function <name>(<param>){const <var>=<param>.gatewayUrl??"";return{mode:"remote",host:""
@@ -291,11 +291,39 @@ def patch_install_id_route(asar: Asar) -> List[str]:
 # - ``cp`` is the direct ``post`` captured before the renderer can replace it;
 #   the renderer wraps ``post`` by assignment, so forwarding through the
 #   target's current ``post`` would call the wrapper recursively.
-HYB_FN_TEMPLATE = b"""function HYB(t,e,c){if(!t||!t.host)return c;if(!t.gatewayUrl){if(!t.collab)return c;const cp=c.post.bind(c),hello={type:"clientHello",remoteByChoice:!0};try{cp(hello)}catch{}let po=null;const postFn=f=>cp(f);c.onConnection?.(()=>{if(c.connected){try{cp(hello)}catch{}}});return new Proxy(c,{get(target,prop){if(prop==="post")return po??postFn;if(prop==="managed")return!0;return c[prop]},set(target,prop,value){if(prop==="post"){po=typeof value==="function"&&value!==postFn?value:null;return!0}target[prop]=value;return!0}})}const s=t.nodeId,i=t.grant??"",o=e&&e.gatewayTicket;const g=__GW__(t.gatewayUrl,{WebSocketImpl:e.WebSocketImpl,preamble:o?async()=>[{type:"gatewayAuth",token:await o(s),nodeId:s,wake:1,idleSleep:1,rebind:1}]:[{type:"gatewayAuth",token:i,nodeId:s,wake:1,idleSleep:1,rebind:1}],managed:!0});const P=new Set(["presenceUpdate","tasksenseFocus","watchTurnActivity","requestSessionAccess","answerSessionAccess","setSessionAccess","presenceKick","memberKeyUsage","getHostUsage","listMemberKeyUsage","watchAttention"]);const F=new Set(["presence","presenceKicked","turnActivity","sessionAccess","memberKeyUsage","hostUsage","attention"]);const C=new Set(["createMemberWorkspace","setWorkspaceMembers","setCloudSpace","setControlledSpace","setWorkspaceArchived","machineMemberRole","setMachineMemberRole","machineShared","machineUnshared","setMachineShare","memberWorkspace","workspaceMembers"]);const K=T=>typeof T=="string"&&(T.startsWith("chat")||T.startsWith("peer")||T==="listMessagingSessions"||C.has(T));const B=new Set(["ready","clientVisibility","setStreamCadence","setSettingsPush"]);const subs=new Set(),conns=new Set(),cp=c.post.bind(c);const hello={type:"clientHello",remoteByChoice:!0};try{cp(hello)}catch{}let po=null,emitting=false;const emit=f=>{if(emitting)return;emitting=true;try{for(const cb of [...subs])cb(f)}finally{emitting=false}};g.onFrame(f=>{if(f&&(K(f.type)||F.has(f.type)))emit(f)});c.onFrame(f=>{if(f&&!F.has(f.type)&&!K(f.type))emit(f)});c.onConnection?.(()=>{if(c.connected){try{cp(hello)}catch{}}for(const cb of [...conns])cb(c.connected)});const postFn=f=>{const t=f&&f.type;if(t&&(P.has(t)||K(t))){try{return g.post(f)}catch{return cp(f)}}if(t&&B.has(t)){try{g.post(f)}catch{};return cp(f)}return cp(f)};const frameFn=cb=>{subs.add(cb);return()=>subs.delete(cb)};const connFn=cb=>{conns.add(cb);if(c.connected)setTimeout(()=>{if(conns.has(cb))try{cb(true)}catch{}},0);return()=>conns.delete(cb)};const closeFn=()=>{try{g.close()}catch{};return c.close()};const disposeFn=()=>{try{g.dispose()}catch{};return c.dispose?.()};const reconnectFn=()=>{try{g.reconnectNow?.()}catch{};return c.reconnectNow?.()};return new Proxy(c,{get(target,prop){if(prop==="post")return po??postFn;if(prop==="setHello")return g.setHello?g.setHello.bind(g):c.setHello;if(prop==="managed")return g.managed===!0||c.managed===!0;if(prop==="onFrame")return frameFn;if(prop==="onConnection")return connFn;if(prop==="close")return closeFn;if(prop==="dispose")return disposeFn;if(prop==="reconnectNow")return reconnectFn;return c[prop]},set(target,prop,value){if(prop==="post"){po=typeof value==="function"&&value!==postFn?value:null;return!0}target[prop]=value;return!0}})}
+HYB_FN_TEMPLATE = b"""function HYB(t,e,c){if(!t||!t.host)return c;if(!t.gatewayUrl){if(!t.collab)return c;const cp=c.post.bind(c),hello={type:"clientHello",remoteByChoice:!0};try{cp(hello)}catch{}let po=null;const postFn=f=>cp(f);c.onConnection?.(()=>{if(c.connected){try{cp(hello)}catch{}}});return new Proxy(c,{get(target,prop){if(prop==="post")return po??postFn;if(prop==="managed")return!0;return c[prop]},set(target,prop,value){if(prop==="post"){po=typeof value==="function"&&value!==postFn?value:null;return!0}target[prop]=value;return!0}})}__GWSOCK__const P=new Set(["presenceUpdate","tasksenseFocus","watchTurnActivity","requestSessionAccess","answerSessionAccess","setSessionAccess","presenceKick","memberKeyUsage","getHostUsage","listMemberKeyUsage","watchAttention"]);const F=new Set(["presence","presenceKicked","turnActivity","sessionAccess","memberKeyUsage","hostUsage","attention"]);const C=new Set(["createMemberWorkspace","setWorkspaceMembers","setCloudSpace","setControlledSpace","setWorkspaceArchived","machineMemberRole","setMachineMemberRole","machineShared","machineUnshared","setMachineShare","memberWorkspace","workspaceMembers"]);const K=T=>typeof T=="string"&&(T.startsWith("chat")||T.startsWith("peer")||T==="listMessagingSessions"||C.has(T));const B=new Set(["ready","clientVisibility","setStreamCadence","setSettingsPush"]);const subs=new Set(),conns=new Set(),cp=c.post.bind(c);const hello={type:"clientHello",remoteByChoice:!0};try{cp(hello)}catch{}let po=null,emitting=false;const emit=f=>{if(emitting)return;emitting=true;try{for(const cb of [...subs])cb(f)}finally{emitting=false}};g.onFrame(f=>{if(f&&(K(f.type)||F.has(f.type)))emit(f)});c.onFrame(f=>{if(f&&!F.has(f.type)&&!K(f.type))emit(f)});c.onConnection?.(()=>{if(c.connected){try{cp(hello)}catch{}}for(const cb of [...conns])cb(c.connected)});const postFn=f=>{const t=f&&f.type;if(t&&(P.has(t)||K(t))){try{return g.post(f)}catch{return cp(f)}}if(t&&B.has(t)){try{g.post(f)}catch{};return cp(f)}return cp(f)};const frameFn=cb=>{subs.add(cb);return()=>subs.delete(cb)};const connFn=cb=>{conns.add(cb);if(c.connected)setTimeout(()=>{if(conns.has(cb))try{cb(true)}catch{}},0);return()=>conns.delete(cb)};const closeFn=()=>{try{g.close()}catch{};return c.close()};const disposeFn=()=>{try{g.dispose()}catch{};return c.dispose?.()};const reconnectFn=()=>{try{g.reconnectNow?.()}catch{};return c.reconnectNow?.()};return new Proxy(c,{get(target,prop){if(prop==="post")return po??postFn;if(prop==="setHello")return g.setHello?g.setHello.bind(g):c.setHello;if(prop==="managed")return g.managed===!0||c.managed===!0;if(prop==="onFrame")return frameFn;if(prop==="onConnection")return connFn;if(prop==="close")return closeFn;if(prop==="dispose")return disposeFn;if(prop==="reconnectNow")return reconnectFn;return c[prop]},set(target,prop,value){if(prop==="post"){po=typeof value==="function"&&value!==postFn?value:null;return!0}target[prop]=value;return!0}})}
 """
 
 
-HYB_FN = HYB_FN_TEMPLATE.replace(b"__GW__", b"Dt")  # standalone default
+def _hybrid_gateway_segment(gw_fn: str, gw_url_fn: str | None) -> bytes:
+    """Build the gateway-socket half of the composite.
+
+    Newer bundles resolve the gateway URL through a small helper (``onGatewayUrl``
+    rewrite) and take the signed ticket through it; older ones connect directly.
+    """
+    if gw_url_fn:
+        return (
+            f'const s=t.nodeId,i=t.grant??"",o=e&&e.gatewayTicket,'
+            f'gu={gw_url_fn}(t.gatewayUrl,e.onGatewayUrl);'
+            f'const g={gw_fn}(o?gu.url:t.gatewayUrl,{{WebSocketImpl:e.WebSocketImpl,'
+            f'preamble:o?async()=>[{{type:"gatewayAuth",token:gu.take(await o(s)),'
+            f'nodeId:s,wake:1,idleSleep:1,rebind:1}}]'
+            f':[{{type:"gatewayAuth",token:i,nodeId:s,wake:1,idleSleep:1,rebind:1}}],managed:!0}});'
+        ).encode()
+    return (
+        f'const s=t.nodeId,i=t.grant??"",o=e&&e.gatewayTicket;'
+        f'const g={gw_fn}(t.gatewayUrl,{{WebSocketImpl:e.WebSocketImpl,'
+        f'preamble:o?async()=>[{{type:"gatewayAuth",token:await o(s),'
+        f'nodeId:s,wake:1,idleSleep:1,rebind:1}}]'
+        f':[{{type:"gatewayAuth",token:i,nodeId:s,wake:1,idleSleep:1,rebind:1}}],managed:!0}});'
+    ).encode()
+
+
+def hybrid_function(gw_fn: str, gw_url_fn: str | None = None) -> bytes:
+    return HYB_FN_TEMPLATE.replace(b"__GWSOCK__", _hybrid_gateway_segment(gw_fn, gw_url_fn))
+
+
+HYB_FN = hybrid_function("Dt")  # standalone default
 
 
 def patch_hybrid_transport(asar: Asar) -> List[str]:
@@ -311,7 +339,12 @@ def patch_hybrid_transport(asar: Asar) -> List[str]:
     path = hits[0]
     data = asar.contents[path]
     client_m = re.search(rb'client:([A-Za-z_$][\w$]*)\(\{host:t\.host', data)
-    gw_m = re.search(rb'([A-Za-z_$][\w$]*)\(t\.gatewayUrl,\{WebSocketImpl', data)
+    # The gateway client may now go through a URL-rewrite helper:
+    #   Vt(o?l.url:t.gatewayUrl,{WebSocketImpl...
+    gw_m = re.search(
+        rb'([A-Za-z_$][\w$]*)\((?:[A-Za-z_$][\w$]*\?[A-Za-z_$][\w$]*\.url:)?t\.gatewayUrl,\{WebSocketImpl',
+        data)
+    gu_m = re.search(rb'([A-Za-z_$][\w$]*)\(t\.gatewayUrl,e\.onGatewayUrl\)', data)
     if not client_m or not gw_m:
         raise PatchError("could not identify the mirachannel transport helpers")
     client_fn, gw_fn = client_m.group(1), gw_m.group(1)
@@ -330,7 +363,8 @@ def patch_hybrid_transport(asar: Asar) -> List[str]:
     idx = data.rfind(b'export{')
     if idx < 0:
         raise PatchError("could not find the module export")
-    data = data[:idx] + HYB_FN_TEMPLATE.replace(b"__GW__", gw_fn) + data[idx:]
+    gu_fn = gu_m.group(1).decode() if gu_m else None
+    data = data[:idx] + hybrid_function(gw_fn.decode(), gu_fn) + data[idx:]
     asar.contents[path] = data
     return [path]
 

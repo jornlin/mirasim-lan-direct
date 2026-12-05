@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -62,20 +63,39 @@ class App:
 def app_candidates() -> list[Path]:
     home = Path.home()
     if sys.platform == "darwin":
-        return [Path("/Applications/Mirasim.app"), home / "Applications" / "Mirasim.app"]
+        # The app is branded "Mira" since 0.0.87x; older installs are Mirasim.app.
+        return [Path("/Applications/Mirasim.app"), Path("/Applications/Mira.app"),
+                home / "Applications" / "Mirasim.app", home / "Applications" / "Mira.app"]
     if sys.platform == "win32":
         out = []
         local = os.environ.get("LOCALAPPDATA")
         pf = os.environ.get("ProgramFiles")
         pf86 = os.environ.get("ProgramFiles(x86)")
         if local:
-            out += [Path(local) / "Programs" / "Mirasim", Path(local) / "Mirasim"]
+            out += [Path(local) / "Programs" / "Mirasim", Path(local) / "Mira",
+                    Path(local) / "Mirasim", Path(local) / "Mira"]
         if pf:
             out.append(Path(pf) / "Mirasim")
+            out.append(Path(pf) / "Mira")
         if pf86:
             out.append(Path(pf86) / "Mirasim")
+            out.append(Path(pf86) / "Mira")
         return out
     return []
+
+
+def _binary_name(root: Path) -> str:
+    """The executable name inside a bundle root (Mirasim or the newer Mira)."""
+    if sys.platform == "darwin":
+        macos = root / "Contents" / "MacOS"
+        for name in ("Mirasim", "Mira"):
+            if (macos / name).is_file():
+                return name
+        return "Mirasim"
+    for name in ("Mirasim.exe", "Mira.exe"):
+        if (root / name).is_file():
+            return name
+    return "Mirasim.exe"
 
 
 def find_app(explicit: Optional[str] = None) -> App:
@@ -83,14 +103,14 @@ def find_app(explicit: Optional[str] = None) -> App:
     for root in roots:
         if sys.platform == "darwin":
             asar = root / "Contents" / "Resources" / "app.asar"
-            binary = root / "Contents" / "MacOS" / "Mirasim"
         else:
             asar = root / "resources" / "app.asar"
-            binary = root / "Mirasim.exe"
         if asar.is_file():
+            binary = root / "Contents" / "MacOS" / _binary_name(root) \
+                if sys.platform == "darwin" else root / _binary_name(root)
             return App(root=root, asar=asar, binary=binary)
     raise FileNotFoundError(
-        "Mirasim app not found; pass --app <path> (looked in: %s)" %
+        "Mirasim/Mira app not found; pass --app <path> (looked in: %s)" %
         ", ".join(str(r) for r in roots)
     )
 
@@ -121,12 +141,31 @@ def is_running(app: App) -> bool:
     return r.returncode == 0
 
 
+def _darwin_main_pids(app: App) -> list[int]:
+    """PIDs whose command line is exactly the bundle binary (the GUI main process)."""
+    try:
+        r = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True)
+    except OSError:
+        return []
+    out = []
+    for line in (r.stdout or "").splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) == 2 and parts[1].strip() == str(app.binary):
+            try:
+                out.append(int(parts[0]))
+            except ValueError:
+                pass
+    return out
+
+
 def quit_app(app: App, wait: float = 15.0) -> bool:
     if sys.platform == "darwin":
-        subprocess.run(["osascript", "-e", 'tell application "Mirasim" to quit'],
+        # The app's display name is its bundle name (Mirasim, or Mira since 0.0.87x).
+        subprocess.run(["osascript", "-e",
+                        'tell application "%s" to quit' % app.root.stem],
                        capture_output=True)
     elif sys.platform == "win32":
-        subprocess.run(["taskkill", "/IM", "Mirasim.exe"], capture_output=True)
+        subprocess.run(["taskkill", "/IM", app.binary.name], capture_output=True)
     else:
         subprocess.run(["pkill", "-f", str(app.binary)], capture_output=True)
     deadline = time.time() + wait
@@ -134,10 +173,27 @@ def quit_app(app: App, wait: float = 15.0) -> bool:
         if not is_running(app):
             return True
         time.sleep(0.5)
-    if sys.platform == "win32":
-        subprocess.run(["taskkill", "/F", "/IM", "Mirasim.exe"], capture_output=True)
+    # Graceful requests can be ignored (newer builds answer neither AppleScript
+    # nor SIGTERM); escalate to signals so the patch can proceed.
+    if sys.platform in ("darwin", "win32"):
+        pids = _darwin_main_pids(app) if sys.platform == "darwin" else []
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/F", "/IM", app.binary.name], capture_output=True)
+        else:
+            for pid in pids:
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                except OSError:
+                    pass
+            time.sleep(1)
+            if not is_running(app):
+                return True
+            for pid in _darwin_main_pids(app):
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
         time.sleep(1)
-        return not is_running(app)
     return not is_running(app)
 
 

@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from . import agent, asar as asar_mod, config, hostinfo, patch, system
+from . import agent, asar as asar_mod, config, hostinfo, patch, payload as payload_mod, system
 
 
 # ---------------------------------------------------------------- helpers
@@ -290,6 +290,34 @@ def cmd_init(args) -> int:
     return 0
 
 
+def _apply_payloads(payloads, targets, app, *, dry_run: bool = False):
+    """Patch every installed renderer payload that lacks the current marker."""
+    want = patch.marker_for(targets)
+    reports = []
+    for pl in payloads:
+        marker = payload_mod.read_marker(pl)
+        if marker == want:
+            continue
+        if marker:
+            # A different configuration or patch revision: rebuild from the
+            # backup taken before the first patch.
+            if dry_run:
+                reports.append((pl, ["(rebuild from backup)"]))
+                continue
+            if not payload_mod.restore(pl):
+                raise patch.PatchError(
+                    "payload %s is already patched with a different configuration and "
+                    "has no backup to rebuild from; delete %s (or let the app repair "
+                    "it) and run again" % (pl.version, pl.dir))
+        try:
+            changed = payload_mod.apply(pl, targets, app_binary=app.binary,
+                                        validate=True, dry_run=dry_run)
+        except (patch.PatchError, payload_mod.PayloadError) as exc:
+            raise patch.PatchError("payload %s: %s" % (pl.version, exc))
+        reports.append((pl, changed))
+    return reports
+
+
 def cmd_patch(args) -> int:
     try:
         config.disabled_path().unlink()
@@ -309,21 +337,48 @@ def cmd_patch(args) -> int:
         if not args.force:
             print("all targets are in gateway mode; use --force to rebuild without direct routing")
             return 0
-    if not args.force and targets and _healthy(current, targets):
+    want = patch.marker_for(targets)
+    app_ok = _healthy(current, targets)
+    payloads = payload_mod.all_installed()
+    payloads_ok = all(payload_mod.read_marker(pl) == want for pl in payloads)
+    if not args.force and targets and app_ok and payloads_ok:
         print("already patched for this configuration; nothing to do")
         return 0
-    if not args.force and patch.looks_patched(current, [t.origin for t in targets]):
+    if not args.force and not app_ok and patch.looks_patched(current, [t.origin for t in targets]):
         print("an older patch is installed; use --force to rebuild it")
         return 0
-    source, source_is_installed = _choose_source(cfg, app, current, targets, args.original)
-    result = _apply_and_install(cfg, app, targets, source, source_is_installed,
-                                restart=args.restart, dry_run=args.dry_run, log=False,
-                                allow_running=args.allow_running)
+
+    # Since 0.0.87x the shell loads the renderer from the payload directory,
+    # not from app.asar. Patch it first so an app.asar restart picks up both.
+    payload_reports = _apply_payloads(payloads, targets, app, dry_run=args.dry_run)
+
+    app_result = None
+    if args.force or not app_ok:
+        source, source_is_installed = _choose_source(cfg, app, current, targets, args.original)
+        app_result = _apply_and_install(cfg, app, targets, source, source_is_installed,
+                                        restart=args.restart, dry_run=args.dry_run, log=False,
+                                        allow_running=args.allow_running)
+    elif payload_reports and not args.dry_run and args.restart and not args.allow_running \
+            and system.is_running(app):
+        # Only the payload changed, but the running window still has the old
+        # renderer in memory; restart so it loads the patched one.
+        if not system.quit_app(app):
+            raise RuntimeError("Mirasim did not quit")
+        system.launch(app)
+
     if args.dry_run:
-        print("dry run: would change %s, %d bytes" % (", ".join(result.changed), len(asar_mod.build(source))))
-    else:
-        print("patched %s (%s)" % (app.root, app.version))
-        print("targets: " + ", ".join("%s -> %s" % (t.node_id, t.origin) for t in targets))
+        bits = []
+        if app_result is not None:
+            bits.append("app.asar (%s)" % ", ".join(app_result.changed))
+        for pl, files in payload_reports:
+            bits.append("payload %s (%s)" % (pl.version, ", ".join(files)))
+        print("dry run: would change " + ("; ".join(bits) if bits else "nothing"))
+        return 0
+
+    print("patched %s (%s)" % (app.root, app.version))
+    for pl, files in payload_reports:
+        print("patched payload %s: %s" % (pl.version, ", ".join(files)))
+    print("targets: " + ", ".join("%s -> %s" % (t.node_id, t.origin) for t in targets))
     return 0
 
 
@@ -350,10 +405,27 @@ def cmd_autopatch(args) -> int:
                     _save_cfg(cfg)
             app = _app(cfg, None)
             current = asar_mod.load(app.asar)
-            if _healthy(current, targets):
+            want = patch.marker_for(targets)
+            app_ok = _healthy(current, targets)
+            payloads = payload_mod.all_installed()
+            payloads_ok = all(payload_mod.read_marker(pl) == want for pl in payloads)
+            if app_ok and payloads_ok:
                 return 0
             if not any(hostinfo.reachable(t.origin) for t in targets):
                 system.log("autopatch: no host reachable; keeping the current patch")
+                return 0
+            payload_reports = _apply_payloads(payloads, targets, app)
+            if app_ok:
+                # A new renderer payload appeared after an app update; the
+                # restart loads it (app.asar itself is still current).
+                if payload_reports and system.is_running(app):
+                    if system.quit_app(app):
+                        system.launch(app)
+                    else:
+                        system.log("autopatch: Mirasim did not quit after payload patch")
+                if payload_reports:
+                    system.log("autopatch: patched payload %s" %
+                               ", ".join(pl.version for pl, _ in payload_reports))
                 return 0
             source, source_is_installed = _choose_source(cfg, app, current, targets, None)
             _apply_and_install(cfg, app, targets, source, source_is_installed,
@@ -375,7 +447,9 @@ def cmd_check(args) -> int:
         print("targets:    %s" % exc)
         return 1
 
+    want = patch.marker_for(targets)
     current = None
+    payload_ok = True
     try:
         app = _app(cfg, args.app)
         print("app:        %s (%s)" % (app.root, app.version))
@@ -389,10 +463,18 @@ def cmd_check(args) -> int:
         else:
             print("installed:  not patched")
         print("running:    %s" % ("yes" if system.is_running(app) else "no"))
+        active_payload = payload_mod.active()
+        if active_payload is not None:
+            pm = payload_mod.read_marker(active_payload)
+            checked, damaged = payload_mod.verify_integrity(active_payload)
+            print("payload:    %s %s" % (active_payload.version, pm or "(not patched)"))
+            if checked:
+                print("integrity:  %d files, %d damaged" % (checked, len(damaged)))
+            payload_ok = pm == want
+        else:
+            print("payload:    none (renderer lives in app.asar)")
     except Exception as exc:
         print("app:        %s" % exc)
-
-    want = patch.marker_for(targets)
     print("expected:   %s" % want)
     ok = True
     direct_nodes = {t.node_id for t in targets}
@@ -428,7 +510,7 @@ def cmd_check(args) -> int:
             print("host auth:  could not check (%s)" % exc)
     print("agent:      %s" % agent.status())
 
-    if current is not None and _healthy(current, targets):
+    if current is not None and _healthy(current, targets) and payload_ok:
         marker = patch.read_marker(current)
         if marker == want:
             print("verdict:    patch current%s" %
@@ -436,6 +518,8 @@ def cmd_check(args) -> int:
         else:
             print("verdict:    legacy patch is active; `mld patch --force --restart` upgrades it")
         return 0
+    if not payload_ok:
+        print("verdict:    renderer payload not patched (the window would still use the relay)")
     print("verdict:    rebuild needed (mld patch --restart)")
     return 1
 
@@ -460,6 +544,9 @@ def cmd_restore(args) -> int:
         raise SystemExit("Mirasim did not quit")
     system.install(app, src.read_bytes())
     print("restored %s (version %s)" % (src, app.version))
+    for pl in payload_mod.all_installed():
+        if payload_mod.restore(pl):
+            print("restored payload %s" % pl.version)
     system.launch(app)
     return 0
 
@@ -635,6 +722,8 @@ def cmd_doctor(args) -> int:
         print("app:        %s (%s)" % (app.root, app.version))
         print("asar:       %s bytes" % app.asar.stat().st_size)
         print("binary:     %s" % ("present" if app.binary.is_file() else "MISSING"))
+        pl = payload_mod.active()
+        print("payload:    %s" % (("%s (%s)" % (pl.version, pl.dir)) if pl else "none"))
         print("agent:      %s" % agent.status())
     except Exception as exc:
         print("app:        %s" % exc)

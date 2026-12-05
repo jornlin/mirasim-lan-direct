@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
+import re
 import socket
 import subprocess
+import sys
 import urllib.parse
 from typing import Iterable, List, Tuple
 
@@ -26,13 +29,72 @@ def origin_for(value: str, default_port: int = 4939) -> str:
     return f"http://{host}:{port}"
 
 
+PROBE_PATH = "/mirachannel/ws"
+_PROBE_KEY = "dGhlIHNhbXBsZSBub25jZQ=="
+
+
 def reachable(origin: str, timeout: float = 1.5) -> bool:
+    """Whether a Mira host really answers on ``origin``.
+
+    A bare TCP connect is not enough. A local transparent proxy/TUN (Clash,
+    sing-box, ...) accepts the SYN for addresses it only tunnels or fakes, so
+    ``connect()`` succeeds while the host never receives anything. The renderer
+    then times out on the direct WebSocket and silently falls back to the
+    relay. Send a WebSocket upgrade and require an HTTP response instead.
+    """
     try:
         host, port = split_host(origin)
-        with socket.create_connection((host, port), timeout):
-            return True
+    except (ValueError, TypeError):
+        return False
+    if not host:
+        return False
+    try:
+        with socket.create_connection((host, port), timeout) as sock:
+            sock.settimeout(timeout)
+            request = (
+                "GET %s HTTP/1.1\r\nHost: %s:%d\r\n"
+                "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                "Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n"
+                % (PROBE_PATH, host, port, _PROBE_KEY)
+            )
+            sock.sendall(request.encode("ascii"))
+            return sock.recv(128).startswith(b"HTTP/")
     except OSError:
         return False
+
+
+def _local_ipv4_networks() -> List[ipaddress.IPv4Network]:
+    """Directly attached IPv4 networks, excluding tunnels and loopback."""
+    out: List[ipaddress.IPv4Network] = []
+    try:
+        if sys.platform == "darwin":
+            text = subprocess.run(["ifconfig"], capture_output=True, text=True).stdout
+            iface = ""
+            for line in text.splitlines():
+                m = re.match(r"^(\w+):", line)
+                if m:
+                    iface = m.group(1)
+                    continue
+                m = re.search(r"\binet (\d+\.\d+\.\d+\.\d+) netmask (0x[0-9a-fA-F]+)", line)
+                if not m or iface.startswith(("utun", "tun", "tap", "lo", "gif", "stf")):
+                    continue
+                try:
+                    out.append(ipaddress.IPv4Network((m.group(1), int(m.group(2), 16)), strict=False))
+                except ValueError:
+                    pass
+        elif sys.platform.startswith("linux"):
+            text = subprocess.run(["ip", "-o", "-4", "addr", "show"],
+                                  capture_output=True, text=True).stdout
+            for line in text.splitlines():
+                m = re.search(r"\b(\w+)\s+inet (\d+\.\d+\.\d+\.\d+/\d+)", line)
+                if m and not m.group(1).startswith(("tun", "tap", "lo")):
+                    try:
+                        out.append(ipaddress.IPv4Network(m.group(2), strict=False))
+                    except ValueError:
+                        pass
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return out
 
 
 def choose_origin(hosts: Iterable[str], default_port: int = 4939) -> str:
@@ -45,8 +107,22 @@ def choose_origin(hosts: Iterable[str], default_port: int = 4939) -> str:
             origins.append(o)
     if not origins:
         raise ValueError("no hosts")
+    nets = _local_ipv4_networks()
+
+    def on_local_subnet(origin: str) -> bool:
+        try:
+            return any(ipaddress.ip_address(split_host(origin)[0]) in net for net in nets)
+        except ValueError:
+            return False
+
+    results = {o: reachable(o) for o in origins}
+    # Prefer a host on a directly attached subnet, then any host that really
+    # answers, then the first configured address.
     for o in origins:
-        if reachable(o):
+        if on_local_subnet(o) and results[o]:
+            return o
+    for o in origins:
+        if results[o]:
             return o
     return origins[0]
 

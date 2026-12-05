@@ -39,7 +39,7 @@ git clone https://github.com/jornlin/mirasim-lan-direct.git
 cd mirasim-lan-direct
 
 # 通过 SSH 读取宿主的 pair 数据并写入配置
-PYTHONPATH=src python3 -m mld init --ssh my-host --app /Applications/Mirasim.app
+PYTHONPATH=src python3 -m mld init --ssh my-host --app /Applications/Mira.app
 
 # 生成并安装补丁（会退出并重开 Mirasim）
 PYTHONPATH=src python3 -m mld patch --restart
@@ -100,7 +100,8 @@ mld init --node pc-... --host 192.168.1.50:4939 --host 10.0.0.5:4939 \
   重启到 4970，手动 `serve` 可能是别的端口，SSH 初始化和刷新会跟着走。
 - 端口写在 host 字符串里（`host:port`）；SSH 拉取用 `--port`。
 - 再执行一次 `mld init --node ...` 可以追加另一个空间，各目标独立打补丁。
-- `--app` 用于非默认安装路径（macOS 的 `.app`，或 Windows 的安装根目录）。
+- `--app` 用于非默认安装路径（0.0.87x 起 macOS 上是 `Mira.app`，旧版为
+  `Mirasim.app`；或 Windows 的安装根目录）。不传时两种 macOS 名称都会自动识别。
 - 配置在 POSIX 上以 `0600` 写入，含 bearer token，**不要提交**；`.gitignore` 已排除。
 - 只有配置了 SSH 目标时才会自动刷新 pair（token/E2E/地址）；否则宿主变化后需重新
   `mld init`。
@@ -198,7 +199,7 @@ present`；缺失时会提示 apply 命令。gateway 半无法认证时，改用
 ```sh
 node scripts/probe-cloud.mjs
 # 没有 Node 时用 Electron 当 Node：
-ELECTRON_RUN_AS_NODE=1 /Applications/Mirasim.app/Contents/MacOS/Mirasim scripts/probe-cloud.mjs
+ELECTRON_RUN_AS_NODE=1 /Applications/Mira.app/Contents/MacOS/Mira scripts/probe-cloud.mjs
 ```
 
 找 claims 里带 `sub`（成员账号）、`aud`（宿主 nodeId）、`exp` 的 token。

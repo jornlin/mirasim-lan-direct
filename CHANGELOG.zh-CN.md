@@ -2,6 +2,36 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 0.6.6 — 2026-12-05
+
+- 适配 MiraSIM 0.0.871 的新布局：桌面 shell 不再从 `app.asar` 渲染，而是把
+  payload 下载到 `~/.mirasim/app/<version>/` 并从那里加载
+  `renderer/index.html`（`payload.json`、`state.json`）。只打 `app.asar`
+  对窗口没有任何效果。`mld patch` 现在会同时给所有缺少当前标记的 payload
+  打补丁，`mld check` 也会报告活动 payload 及其完整性状态。
+- 同步维护 payload 的 `renderer/integrity.json`：改写的每个文件都会重新计算
+  大小和 SHA-256，shell 的 `installVerify` 仍显示「文件与构建一致」，而不是
+  「已损坏」。
+- 首次打补丁前备份原始 payload 文件；之后配置变化或 `--force` 可从备份重建，
+  `mld restore` 可恢复原文件。
+- 同时识别新名字 "Mira" 与旧名字 "Mirasim"：`Mira.app`、
+  `Contents/MacOS/Mira`、`Mira.exe`，并按 bundle 名退出 `Mira`。
+- 新版 app 忽略优雅退出信号时，`patch --restart` 会从 AppleScript quit
+  依次升级到 SIGTERM、SIGKILL，保证补丁后仍能重启 app。
+- 主机可达性探测从「裸 TCP connect」改为「真实 WebSocket 握手」：本地透明
+  代理/TUN（Clash、sing-box 等）会替它只做隧道/伪造的地址应答 SYN，旧探测
+  因此选中了渲染层根本连不上的地址，App 便静默回退到中转。`choose_origin`
+  同时优先选择与直连网卡同网段的地址。由于选中的 origin 会变化，升级后请
+  执行一次 `mld patch --force --restart`。
+
+## 0.6.5 — 2026-11-28
+
+- 适配 MiraSIM 0.0.850 的渲染层 bundle：gateway socket 改为通过 URL 改写辅助函数
+  （`Ar(gatewayUrl, onGatewayUrl)`）构造，签名票据也经由它获取，因此旧的
+  `NAME(t.gatewayUrl,{WebSocketImpl` 形状匹配失败。现在从派发器代码中解析这两个
+  辅助函数名，并按新版 preamble 重建；旧版本 bundle 仍走直连路径。
+- `PATCH_REVISION` 升至 19，App 更新后会强制重建目标表。
+
 ## 0.6.4 — 2026-11-25
 
 - 适配 MiraSIM 0.0.843 的渲染层 bundle：hybrid 派发器不再硬编码压缩后的

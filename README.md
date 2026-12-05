@@ -48,7 +48,7 @@ git clone https://github.com/jornlin/mirasim-lan-direct.git
 cd mirasim-lan-direct
 
 # read the host's pair data over SSH and write the config
-PYTHONPATH=src python3 -m mld init --ssh my-host --app /Applications/Mirasim.app
+PYTHONPATH=src python3 -m mld init --ssh my-host --app /Applications/Mira.app
 
 # build + install (quits and relaunches Mirasim)
 PYTHONPATH=src python3 -m mld patch --restart
@@ -99,7 +99,7 @@ git clone https://github.com/jornlin/mirasim-lan-direct.git
 cd mirasim-lan-direct
 
 # 1) 初始化：通过 SSH 读取主机的 pair 数据（也可 --pair 导入 JSON）
-PYTHONPATH=src python3 -m mld init --ssh my-host --app /Applications/Mirasim.app
+PYTHONPATH=src python3 -m mld init --ssh my-host --app /Applications/Mira.app
 
 # 2) 打补丁（会退出并重开 App）
 PYTHONPATH=src python3 -m mld patch --restart
@@ -143,8 +143,10 @@ mld init --node pc-... --host 192.168.1.50:4939 --host 10.0.0.5:4939 \
 - Ports are part of the host string (`host:port`) and the SSH fetch (`--port`).
 - Run `mld init` again with another `--node` to add more spaces; each target is
   patched independently.
-- `--app` points at a non-default install (`Mirasim.app`, or the Windows install
-  directory). The app root is stored in the config for the background agent.
+- `--app` points at a non-default install (`Mira.app` since 0.0.87x; older
+  installs are `Mirasim.app`; or the Windows install directory). Both macOS
+  names are detected automatically when the flag is omitted. The app root is
+  stored in the config for the background agent.
 
 The config is written `0600` on POSIX and contains a bearer token. Never commit
 it. `.gitignore` already excludes it. Automatic pair refresh (token/E2E/hosts)
@@ -261,7 +263,7 @@ what the local cloud RPC returns on a member device (tokens/email redacted):
 ```sh
 node scripts/probe-cloud.mjs
 # no Node? Electron as Node:
-ELECTRON_RUN_AS_NODE=1 /Applications/Mirasim.app/Contents/MacOS/Mirasim scripts/probe-cloud.mjs
+ELECTRON_RUN_AS_NODE=1 /Applications/Mira.app/Contents/MacOS/Mira scripts/probe-cloud.mjs
 ```
 
 Look for claims with `sub` (member account), `aud` (host node id) and `exp`.

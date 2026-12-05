@@ -2,6 +2,43 @@
 
 English | [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.6.6 — 2026-12-05
+
+- Follow the Mirasim 0.0.871 layout: the desktop shell no longer renders from
+  `app.asar`. It downloads a payload to `~/.mirasim/app/<version>/` and loads
+  `renderer/index.html` from there (`payload.json`, `state.json`), so patching
+  only `app.asar` changed nothing in the window. `mld patch` now also patches
+  every installed payload that lacks the current marker, and `mld check`
+  reports the active payload and its integrity state.
+- Keep the payload's `renderer/integrity.json` consistent: every rewritten
+  file is re-hashed and re-sized in the manifest, so the shell's
+  `installVerify` still reports "files match the build" instead of "damaged".
+- Back up the pristine payload files before the first patch, so a later
+  configuration change (or `--force`) can rebuild from them and `mld restore`
+  puts the originals back.
+- Find the app under its new "Mira" name as well as "Mirasim": `Mira.app`,
+  `Contents/MacOS/Mira`, `Mira.exe`, and quit `Mira` through its bundle name.
+- `patch --restart` escalates from AppleScript quit to SIGTERM and then
+  SIGKILL when a newer build ignores graceful shutdown, so the patch can
+  still restart the app.
+- Host reachability is now a real WebSocket upgrade probe instead of a bare
+  TCP connect. A local transparent proxy/TUN (Clash, sing-box, ...) accepts
+  the SYN for addresses it only tunnels, so the old probe picked an address
+  that the renderer could never reach and the app silently fell back to the
+  relay. `choose_origin` also prefers an address on a directly attached
+  subnet. Since the chosen origin changes, run `mld patch --force --restart`
+  once after upgrading.
+
+## 0.6.5 — 2026-11-28
+
+- Follow the Mirasim 0.0.850 renderer bundle: the gateway socket is now built
+  through a URL-rewrite helper (`Ar(gatewayUrl, onGatewayUrl)`) and the signed
+  ticket is taken through it, so the hybrid dispatcher lookup no longer matches
+  `NAME(t.gatewayUrl,{WebSocketImpl`. The rewrite reads both helper names from
+  the dispatcher and reproduces the new preamble, while older bundles keep the
+  direct-connect path.
+- `PATCH_REVISION` 19, so an app update forces a rebuild of the target table.
+
 ## 0.6.4 — 2026-11-25
 
 - Follow the Mirasim 0.0.843 renderer bundle: the hybrid dispatcher lookup no

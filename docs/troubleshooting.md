@@ -17,6 +17,13 @@ reachability, and the agent state.
   `mld patch --force --restart` (the targets/token/address changed).
 - `target: … UNREACHABLE` → the chosen LAN address is not reachable from this
   machine. Add another `--host` with `mld init`; the tool tests each address.
+- It says reachable but the app still uses the relay → a local proxy/TUN
+  (Clash, sing-box, ...) may be answering for an address the host never
+  receives. Check the route with `route -n get <host>`; a `utun`/`tun`
+  interface means the traffic is intercepted. Point the target at the host's
+  real LAN address (`mld init --host <ip:port>`). `mld reachable`/`check` now
+  requires a WebSocket handshake, so a TCP-only fake answer counts as
+  unreachable.
 - The app was not restarted after patching → close it and open it again, or use
   `--restart`.
 - The host's `mirachannelStrictAuth` is on → the shared token is rejected and
